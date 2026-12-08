@@ -38,9 +38,10 @@ npm install
 
 All `/tasks` endpoints require a bearer token. Configure API keys as
 comma-separated `userId:key` pairs; each user only sees and modifies their own tasks.
+Use a unique, randomly generated key per user.
 
 ```bash
-export API_KEYS="alice:change-me-alice,bob:change-me-bob"
+export API_KEYS="alice:$(openssl rand -hex 32),bob:$(openssl rand -hex 32)"
 
 # Start the server
 npm start
