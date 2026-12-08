@@ -3,6 +3,9 @@ let tasks = [];
 let nextId = 1;
 
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
+const MAX_TASKS = 1000;
+const MAX_TITLE_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 2000;
 
 const Task = {
   // Get all tasks
@@ -15,8 +18,10 @@ const Task = {
     return tasks.find(task => task.id === id) || null;
   },
 
-  // Create a new task
+  // Create a new task (returns null when the store is full)
   create: (data) => {
+    if (tasks.length >= MAX_TASKS) return null;
+
     const task = {
       id: nextId++,
       title: data.title,
@@ -65,7 +70,11 @@ const Task = {
   },
 
   // Get valid priorities
-  getValidPriorities: () => VALID_PRIORITIES
+  getValidPriorities: () => VALID_PRIORITIES,
+
+  MAX_TASKS,
+  MAX_TITLE_LENGTH,
+  MAX_DESCRIPTION_LENGTH
 };
 
 module.exports = Task;

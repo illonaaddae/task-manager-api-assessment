@@ -1,6 +1,12 @@
 const Task = require('../models/task');
 const logger = require('../utils/logger');
 
+const titleLengthError = `Title must be at most ${Task.MAX_TITLE_LENGTH} characters`;
+const descriptionError = `Description must be a string of at most ${Task.MAX_DESCRIPTION_LENGTH} characters`;
+
+const isValidDescription = (description) =>
+  typeof description === 'string' && description.length <= Task.MAX_DESCRIPTION_LENGTH;
+
 const taskController = {
   // GET /tasks - List all tasks
   getAllTasks: (req, res) => {
@@ -39,6 +45,17 @@ const taskController = {
       return res.status(400).json({ error: 'Title is required and must be a non-empty string' });
     }
 
+    if (title.length > Task.MAX_TITLE_LENGTH) {
+      logger.warn('Task creation failed - title too long', { length: title.length });
+      return res.status(400).json({ error: titleLengthError });
+    }
+
+    // Validate description if provided
+    if (description !== undefined && !isValidDescription(description)) {
+      logger.warn('Task creation failed - invalid description');
+      return res.status(400).json({ error: descriptionError });
+    }
+
     // Validate priority if provided
     if (priority && !Task.getValidPriorities().includes(priority)) {
       logger.warn('Task creation failed - invalid priority', { priority });
@@ -52,6 +69,11 @@ const taskController = {
       description: description || '',
       priority
     });
+
+    if (!task) {
+      logger.warn('Task creation failed - task limit reached', { limit: Task.MAX_TASKS });
+      return res.status(503).json({ error: 'Task limit reached' });
+    }
 
     logger.logOperation('CREATE_TASK', { taskId: task.id, title: task.title });
     res.status(201).json(task);
@@ -72,6 +94,17 @@ const taskController = {
     if (title !== undefined && (typeof title !== 'string' || title.trim() === '')) {
       logger.warn('Task update failed - invalid title', { taskId: id, title });
       return res.status(400).json({ error: 'Title must be a non-empty string' });
+    }
+
+    if (title !== undefined && title.length > Task.MAX_TITLE_LENGTH) {
+      logger.warn('Task update failed - title too long', { taskId: id, length: title.length });
+      return res.status(400).json({ error: titleLengthError });
+    }
+
+    // Validate description if provided
+    if (description !== undefined && !isValidDescription(description)) {
+      logger.warn('Task update failed - invalid description', { taskId: id });
+      return res.status(400).json({ error: descriptionError });
     }
 
     // Validate priority if provided
