@@ -45,7 +45,7 @@ const taskController = {
       return res.status(400).json({ error: 'Title is required and must be a non-empty string' });
     }
 
-    if (title.trim().length > Task.MAX_TITLE_LENGTH) {
+    if (title.length > Task.MAX_TITLE_LENGTH) {
       logger.warn('Task creation failed - title too long', { length: title.length });
       return res.status(400).json({ error: titleLengthError });
     }
@@ -96,7 +96,7 @@ const taskController = {
       return res.status(400).json({ error: 'Title must be a non-empty string' });
     }
 
-    if (title !== undefined && title.trim().length > Task.MAX_TITLE_LENGTH) {
+    if (title !== undefined && title.length > Task.MAX_TITLE_LENGTH) {
       logger.warn('Task update failed - title too long', { taskId: id, length: title.length });
       return res.status(400).json({ error: titleLengthError });
     }

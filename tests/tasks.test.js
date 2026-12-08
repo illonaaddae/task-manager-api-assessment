@@ -308,6 +308,15 @@ describe('Task input and resource limits', () => {
     expect(Task.findAll()).toHaveLength(0);
   });
 
+  it('should return 400 if title is padded past max length on create', async () => {
+    const response = await request(app)
+      .post('/tasks')
+      .send({ title: `Task${' '.repeat(Task.MAX_TITLE_LENGTH)}` });
+
+    expect(response.status).toBe(400);
+    expect(Task.findAll()).toHaveLength(0);
+  });
+
   it('should return 400 for object or oversized description on update', async () => {
     const task = Task.create({ title: 'Task' });
 
