@@ -266,3 +266,104 @@ describe('Task API', () => {
     });
   });
 });
+
+describe('Task input and resource limits', () => {
+  beforeEach(() => {
+    Task.reset();
+  });
+
+  it('should return 400 if description is an object on create', async () => {
+    const response = await request(app)
+      .post('/tasks')
+      .send({ title: 'Task', description: { nested: { deep: 'x' } } });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toHaveProperty('error');
+    expect(Task.findAll()).toHaveLength(0);
+  });
+
+  it('should return 400 if description exceeds max length on create', async () => {
+    const response = await request(app)
+      .post('/tasks')
+      .send({ title: 'Task', description: 'a'.repeat(Task.MAX_DESCRIPTION_LENGTH + 1) });
+
+    expect(response.status).toBe(400);
+    expect(Task.findAll()).toHaveLength(0);
+  });
+
+  it('should accept description at max length on create', async () => {
+    const response = await request(app)
+      .post('/tasks')
+      .send({ title: 'Task', description: 'a'.repeat(Task.MAX_DESCRIPTION_LENGTH) });
+
+    expect(response.status).toBe(201);
+  });
+
+  it('should return 400 if title exceeds max length on create', async () => {
+    const response = await request(app)
+      .post('/tasks')
+      .send({ title: 'a'.repeat(Task.MAX_TITLE_LENGTH + 1) });
+
+    expect(response.status).toBe(400);
+    expect(Task.findAll()).toHaveLength(0);
+  });
+
+  it('should return 400 for object or oversized description on update', async () => {
+    const task = Task.create({ title: 'Task' });
+
+    const objectResponse = await request(app)
+      .patch(`/tasks/${task.id}`)
+      .send({ description: { nested: true } });
+    const longResponse = await request(app)
+      .patch(`/tasks/${task.id}`)
+      .send({ description: 'a'.repeat(Task.MAX_DESCRIPTION_LENGTH + 1) });
+
+    expect(objectResponse.status).toBe(400);
+    expect(longResponse.status).toBe(400);
+    expect(Task.findById(task.id).description).toBe('');
+  });
+
+  it('should return 400 if title exceeds max length on update', async () => {
+    const task = Task.create({ title: 'Task' });
+
+    const response = await request(app)
+      .patch(`/tasks/${task.id}`)
+      .send({ title: 'a'.repeat(Task.MAX_TITLE_LENGTH + 1) });
+
+    expect(response.status).toBe(400);
+    expect(Task.findById(task.id).title).toBe('Task');
+  });
+
+  it('should reject task creation past the task limit', async () => {
+    for (let i = 0; i < Task.MAX_TASKS; i++) {
+      expect(Task.create({ title: `Task ${i}` })).not.toBeNull();
+    }
+    expect(Task.create({ title: 'One too many' })).toBeNull();
+
+    const response = await request(app)
+      .post('/tasks')
+      .send({ title: 'One too many' });
+
+    expect(response.status).toBe(503);
+    expect(Task.findAll()).toHaveLength(Task.MAX_TASKS);
+  });
+
+  it('should rate limit POST /tasks', async () => {
+    const express = require('express');
+    const taskController = require('../src/controllers/taskController');
+    const { createTaskRateLimiter } = require('../src/middleware/rateLimiter');
+
+    const limitedApp = express();
+    limitedApp.use(express.json());
+    limitedApp.post('/tasks', createTaskRateLimiter({ limit: 2 }), taskController.createTask);
+
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      const response = await request(limitedApp).post('/tasks').send({ title: `Task ${i}` });
+      statuses.push(response.status);
+    }
+
+    expect(statuses).toEqual([201, 201, 429]);
+    expect(Task.findAll()).toHaveLength(2);
+  });
+});
