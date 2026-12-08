@@ -4,7 +4,7 @@ const logger = require('../utils/logger');
 const taskController = {
   // GET /tasks - List all tasks
   getAllTasks: (req, res) => {
-    const tasks = Task.findAll();
+    const tasks = Task.findAll(req.user.id);
     logger.logOperation('LIST_TASKS', { count: tasks.length });
     res.json(tasks);
   },
@@ -18,7 +18,7 @@ const taskController = {
       return res.status(400).json({ error: 'Invalid task ID' });
     }
 
-    const task = Task.findById(id);
+    const task = Task.findById(id, req.user.id);
     
     if (!task) {
       logger.warn('Task not found', { taskId: id });
@@ -51,7 +51,7 @@ const taskController = {
       title: title.trim(),
       description: description || '',
       priority
-    });
+    }, req.user.id);
 
     logger.logOperation('CREATE_TASK', { taskId: task.id, title: task.title });
     res.status(201).json(task);
@@ -88,7 +88,7 @@ const taskController = {
       return res.status(400).json({ error: 'Completed must be a boolean' });
     }
 
-    const task = Task.update(id, {
+    const task = Task.update(id, req.user.id, {
       title: title ? title.trim() : undefined,
       description,
       completed,
@@ -113,7 +113,7 @@ const taskController = {
       return res.status(400).json({ error: 'Invalid task ID' });
     }
 
-    const deleted = Task.delete(id);
+    const deleted = Task.delete(id, req.user.id);
 
     if (!deleted) {
       logger.warn('Task not found for deletion', { taskId: id });

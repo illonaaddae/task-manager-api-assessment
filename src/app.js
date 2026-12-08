@@ -2,6 +2,7 @@ const express = require('express');
 const taskRoutes = require('./routes/tasks');
 const errorHandler = require('./middleware/errorHandler');
 const requestLogger = require('./middleware/requestLogger');
+const { authenticate } = require('./middleware/auth');
 const logger = require('./utils/logger');
 
 const app = express();
@@ -14,7 +15,7 @@ app.use(express.json());
 app.use(requestLogger);
 
 // Routes
-app.use('/tasks', taskRoutes);
+app.use('/tasks', authenticate, taskRoutes);
 
 // Health check endpoint with monitoring details
 app.get('/health', (req, res) => {
