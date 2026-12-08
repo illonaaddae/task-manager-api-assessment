@@ -19,18 +19,22 @@ const hash = (value) => crypto.createHash('sha256').update(value).digest();
 
 const findUserForToken = (token) => {
   const tokenHash = hash(token);
-  let match = null;
+  const matches = new Set();
   for (const { userId, key } of parseApiKeys()) {
-    if (crypto.timingSafeEqual(tokenHash, hash(key)) && match === null) match = userId;
+    if (crypto.timingSafeEqual(tokenHash, hash(key))) matches.add(userId);
   }
-  return match;
+  if (matches.size > 1) {
+    logger.error('API key is shared by multiple users; rejecting', { users: matches.size });
+    return null;
+  }
+  return matches.size === 1 ? [...matches][0] : null;
 };
 
 const authenticate = (req, res, next) => {
-  const header = req.get('Authorization') || '';
-  const [scheme, token] = header.split(' ');
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(req.get('Authorization') || '');
+  const token = match && match[1];
 
-  if (scheme !== 'Bearer' || !token) {
+  if (!token) {
     logger.warn('Missing or malformed credentials', { path: req.path });
     return res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'Unauthorized' });
   }

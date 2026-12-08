@@ -283,6 +283,25 @@ describe('Task API', () => {
       expect(response.status).toBe(401);
     });
 
+    it('should accept a case-insensitive scheme and extra whitespace', async () => {
+      const response = await request(app)
+        .get('/tasks')
+        .set('Authorization', 'bearer   alice-test-key');
+
+      expect(response.status).toBe(200);
+    });
+
+    it('should reject a key shared by multiple users', async () => {
+      const saved = process.env.API_KEYS;
+      process.env.API_KEYS = 'alice:shared-key,bob:shared-key';
+      try {
+        const response = await asUser('shared-key').get('/tasks');
+        expect(response.status).toBe(401);
+      } finally {
+        process.env.API_KEYS = saved;
+      }
+    });
+
     it('should not create a task without credentials', async () => {
       await request(app).post('/tasks').send({ title: 'Anonymous' });
 
