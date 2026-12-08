@@ -2,6 +2,18 @@ const request = require('supertest');
 const app = require('../src/app');
 const Task = require('../src/models/task');
 
+process.env.API_KEYS = 'alice:alice-test-key,bob:bob-test-key';
+
+const asUser = (key) => ({
+  get: (url) => request(app).get(url).set('Authorization', `Bearer ${key}`),
+  post: (url) => request(app).post(url).set('Authorization', `Bearer ${key}`),
+  patch: (url) => request(app).patch(url).set('Authorization', `Bearer ${key}`),
+  delete: (url) => request(app).delete(url).set('Authorization', `Bearer ${key}`)
+});
+
+const api = asUser('alice-test-key');
+const bob = asUser('bob-test-key');
+
 describe('Task API', () => {
   // Reset tasks before each test
   beforeEach(() => {
@@ -13,8 +25,7 @@ describe('Task API', () => {
   // ==========================================
   describe('POST /tasks', () => {
     it('should create a task with title and description', async () => {
-      const response = await request(app)
-        .post('/tasks')
+      const response = await api.post('/tasks')
         .send({ title: 'Test Task', description: 'Test Description' });
 
       expect(response.status).toBe(201);
@@ -28,8 +39,7 @@ describe('Task API', () => {
     });
 
     it('should create a task with only title (description optional)', async () => {
-      const response = await request(app)
-        .post('/tasks')
+      const response = await api.post('/tasks')
         .send({ title: 'Task Without Description' });
 
       expect(response.status).toBe(201);
@@ -38,8 +48,7 @@ describe('Task API', () => {
     });
 
     it('should create a task with custom priority', async () => {
-      const response = await request(app)
-        .post('/tasks')
+      const response = await api.post('/tasks')
         .send({ title: 'High Priority Task', priority: 'high' });
 
       expect(response.status).toBe(201);
@@ -47,8 +56,7 @@ describe('Task API', () => {
     });
 
     it('should return 400 if title is missing', async () => {
-      const response = await request(app)
-        .post('/tasks')
+      const response = await api.post('/tasks')
         .send({ description: 'No title provided' });
 
       expect(response.status).toBe(400);
@@ -56,8 +64,7 @@ describe('Task API', () => {
     });
 
     it('should return 400 if title is empty string', async () => {
-      const response = await request(app)
-        .post('/tasks')
+      const response = await api.post('/tasks')
         .send({ title: '   ' });
 
       expect(response.status).toBe(400);
@@ -65,8 +72,7 @@ describe('Task API', () => {
     });
 
     it('should return 400 for invalid priority', async () => {
-      const response = await request(app)
-        .post('/tasks')
+      const response = await api.post('/tasks')
         .send({ title: 'Task', priority: 'invalid' });
 
       expect(response.status).toBe(400);
@@ -79,7 +85,7 @@ describe('Task API', () => {
   // ==========================================
   describe('GET /tasks', () => {
     it('should return empty array when no tasks exist', async () => {
-      const response = await request(app).get('/tasks');
+      const response = await api.get('/tasks');
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual([]);
@@ -87,11 +93,11 @@ describe('Task API', () => {
 
     it('should return all tasks', async () => {
       // Create some tasks first
-      await request(app).post('/tasks').send({ title: 'Task 1' });
-      await request(app).post('/tasks').send({ title: 'Task 2' });
-      await request(app).post('/tasks').send({ title: 'Task 3' });
+      await api.post('/tasks').send({ title: 'Task 1' });
+      await api.post('/tasks').send({ title: 'Task 2' });
+      await api.post('/tasks').send({ title: 'Task 3' });
 
-      const response = await request(app).get('/tasks');
+      const response = await api.get('/tasks');
 
       expect(response.status).toBe(200);
       expect(response.body).toHaveLength(3);
@@ -101,9 +107,9 @@ describe('Task API', () => {
     });
 
     it('should return tasks with all required fields', async () => {
-      await request(app).post('/tasks').send({ title: 'Complete Task' });
+      await api.post('/tasks').send({ title: 'Complete Task' });
 
-      const response = await request(app).get('/tasks');
+      const response = await api.get('/tasks');
 
       expect(response.status).toBe(200);
       const task = response.body[0];
@@ -122,13 +128,12 @@ describe('Task API', () => {
   // ==========================================
   describe('GET /tasks/:id', () => {
     it('should return a task by ID', async () => {
-      const createResponse = await request(app)
-        .post('/tasks')
+      const createResponse = await api.post('/tasks')
         .send({ title: 'Find Me', description: 'I can be found' });
 
       const taskId = createResponse.body.id;
 
-      const response = await request(app).get(`/tasks/${taskId}`);
+      const response = await api.get(`/tasks/${taskId}`);
 
       expect(response.status).toBe(200);
       expect(response.body.id).toBe(taskId);
@@ -137,14 +142,14 @@ describe('Task API', () => {
     });
 
     it('should return 404 for non-existent task', async () => {
-      const response = await request(app).get('/tasks/999');
+      const response = await api.get('/tasks/999');
 
       expect(response.status).toBe(404);
       expect(response.body.error).toBe('Task not found');
     });
 
     it('should return 400 for invalid task ID', async () => {
-      const response = await request(app).get('/tasks/invalid');
+      const response = await api.get('/tasks/invalid');
 
       expect(response.status).toBe(400);
       expect(response.body.error).toBe('Invalid task ID');
@@ -156,14 +161,12 @@ describe('Task API', () => {
   // ==========================================
   describe('PATCH /tasks/:id', () => {
     it('should update task title', async () => {
-      const createResponse = await request(app)
-        .post('/tasks')
+      const createResponse = await api.post('/tasks')
         .send({ title: 'Original Title' });
 
       const taskId = createResponse.body.id;
 
-      const response = await request(app)
-        .patch(`/tasks/${taskId}`)
+      const response = await api.patch(`/tasks/${taskId}`)
         .send({ title: 'Updated Title' });
 
       expect(response.status).toBe(200);
@@ -171,14 +174,12 @@ describe('Task API', () => {
     });
 
     it('should mark task as completed', async () => {
-      const createResponse = await request(app)
-        .post('/tasks')
+      const createResponse = await api.post('/tasks')
         .send({ title: 'Complete Me' });
 
       const taskId = createResponse.body.id;
 
-      const response = await request(app)
-        .patch(`/tasks/${taskId}`)
+      const response = await api.patch(`/tasks/${taskId}`)
         .send({ completed: true });
 
       expect(response.status).toBe(200);
@@ -186,14 +187,12 @@ describe('Task API', () => {
     });
 
     it('should update task priority', async () => {
-      const createResponse = await request(app)
-        .post('/tasks')
+      const createResponse = await api.post('/tasks')
         .send({ title: 'Priority Task' });
 
       const taskId = createResponse.body.id;
 
-      const response = await request(app)
-        .patch(`/tasks/${taskId}`)
+      const response = await api.patch(`/tasks/${taskId}`)
         .send({ priority: 'high' });
 
       expect(response.status).toBe(200);
@@ -201,20 +200,17 @@ describe('Task API', () => {
     });
 
     it('should return 404 for non-existent task', async () => {
-      const response = await request(app)
-        .patch('/tasks/999')
+      const response = await api.patch('/tasks/999')
         .send({ title: 'Updated' });
 
       expect(response.status).toBe(404);
     });
 
     it('should return 400 for invalid priority', async () => {
-      const createResponse = await request(app)
-        .post('/tasks')
+      const createResponse = await api.post('/tasks')
         .send({ title: 'Task' });
 
-      const response = await request(app)
-        .patch(`/tasks/${createResponse.body.id}`)
+      const response = await api.patch(`/tasks/${createResponse.body.id}`)
         .send({ priority: 'invalid' });
 
       expect(response.status).toBe(400);
@@ -226,30 +222,124 @@ describe('Task API', () => {
   // ==========================================
   describe('DELETE /tasks/:id', () => {
     it('should delete a task', async () => {
-      const createResponse = await request(app)
-        .post('/tasks')
+      const createResponse = await api.post('/tasks')
         .send({ title: 'Delete Me' });
 
       const taskId = createResponse.body.id;
 
-      const deleteResponse = await request(app).delete(`/tasks/${taskId}`);
+      const deleteResponse = await api.delete(`/tasks/${taskId}`);
       expect(deleteResponse.status).toBe(204);
 
       // Verify task is gone
-      const getResponse = await request(app).get(`/tasks/${taskId}`);
+      const getResponse = await api.get(`/tasks/${taskId}`);
       expect(getResponse.status).toBe(404);
     });
 
     it('should return 404 for non-existent task', async () => {
-      const response = await request(app).delete('/tasks/999');
+      const response = await api.delete('/tasks/999');
 
       expect(response.status).toBe(404);
     });
 
     it('should return 400 for invalid task ID', async () => {
-      const response = await request(app).delete('/tasks/invalid');
+      const response = await api.delete('/tasks/invalid');
 
       expect(response.status).toBe(400);
+    });
+  });
+
+  // ==========================================
+  // Authentication
+  // ==========================================
+  describe('Authentication', () => {
+    const routes = [
+      ['get', '/tasks'],
+      ['get', '/tasks/1'],
+      ['post', '/tasks'],
+      ['patch', '/tasks/1'],
+      ['delete', '/tasks/1']
+    ];
+
+    it.each(routes)('should return 401 for %s %s without credentials', async (method, url) => {
+      const response = await request(app)[method](url).send({ title: 'x' });
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toBe('Unauthorized');
+    });
+
+    it.each(routes)('should return 401 for %s %s with an invalid token', async (method, url) => {
+      const response = await request(app)[method](url)
+        .set('Authorization', 'Bearer wrong-key')
+        .send({ title: 'x' });
+
+      expect(response.status).toBe(401);
+    });
+
+    it('should return 401 for a non-Bearer scheme', async () => {
+      const response = await request(app)
+        .get('/tasks')
+        .set('Authorization', 'Basic alice-test-key');
+
+      expect(response.status).toBe(401);
+    });
+
+    it('should not create a task without credentials', async () => {
+      await request(app).post('/tasks').send({ title: 'Anonymous' });
+
+      const response = await api.get('/tasks');
+      expect(response.body).toEqual([]);
+    });
+
+    it('should return 401 when no API keys are configured', async () => {
+      const saved = process.env.API_KEYS;
+      delete process.env.API_KEYS;
+      try {
+        const response = await api.get('/tasks');
+        expect(response.status).toBe(401);
+      } finally {
+        process.env.API_KEYS = saved;
+      }
+    });
+  });
+
+  // ==========================================
+  // Task Ownership
+  // ==========================================
+  describe('Task ownership', () => {
+    let aliceTaskId;
+
+    beforeEach(async () => {
+      const response = await api.post('/tasks').send({ title: 'Alice Task' });
+      aliceTaskId = response.body.id;
+    });
+
+    it('should not list another user\'s tasks', async () => {
+      const response = await bob.get('/tasks');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual([]);
+    });
+
+    it('should return 404 when reading another user\'s task', async () => {
+      const response = await bob.get(`/tasks/${aliceTaskId}`);
+
+      expect(response.status).toBe(404);
+    });
+
+    it('should return 404 when updating another user\'s task', async () => {
+      const response = await bob.patch(`/tasks/${aliceTaskId}`).send({ title: 'Hijacked' });
+      expect(response.status).toBe(404);
+
+      const check = await api.get(`/tasks/${aliceTaskId}`);
+      expect(check.body.title).toBe('Alice Task');
+    });
+
+    it('should return 404 when deleting another user\'s task', async () => {
+      const response = await bob.delete(`/tasks/${aliceTaskId}`);
+      expect(response.status).toBe(404);
+
+      const check = await api.get(`/tasks/${aliceTaskId}`);
+      expect(check.status).toBe(200);
     });
   });
 
