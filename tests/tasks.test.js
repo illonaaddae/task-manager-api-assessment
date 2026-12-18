@@ -375,3 +375,131 @@ describe('Task API', () => {
     });
   });
 });
+
+describe('Task input and resource limits', () => {
+  beforeEach(() => {
+    Task.reset();
+  });
+
+  it('should return 400 if description is an object on create', async () => {
+    const response = await api
+      .post('/tasks')
+      .send({ title: 'Task', description: { nested: { deep: 'x' } } });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toHaveProperty('error');
+    expect(Task.findAll('alice')).toHaveLength(0);
+  });
+
+  it('should return 400 if description exceeds max length on create', async () => {
+    const response = await api
+      .post('/tasks')
+      .send({ title: 'Task', description: 'a'.repeat(Task.MAX_DESCRIPTION_LENGTH + 1) });
+
+    expect(response.status).toBe(400);
+    expect(Task.findAll('alice')).toHaveLength(0);
+  });
+
+  it('should accept description at max length on create', async () => {
+    const response = await api
+      .post('/tasks')
+      .send({ title: 'Task', description: 'a'.repeat(Task.MAX_DESCRIPTION_LENGTH) });
+
+    expect(response.status).toBe(201);
+  });
+
+  it('should return 400 if title exceeds max length on create', async () => {
+    const response = await api
+      .post('/tasks')
+      .send({ title: 'a'.repeat(Task.MAX_TITLE_LENGTH + 1) });
+
+    expect(response.status).toBe(400);
+    expect(Task.findAll('alice')).toHaveLength(0);
+  });
+
+  it('should return 400 if title is padded past max length on create', async () => {
+    const response = await api
+      .post('/tasks')
+      .send({ title: `Task${' '.repeat(Task.MAX_TITLE_LENGTH)}` });
+
+    expect(response.status).toBe(400);
+    expect(Task.findAll('alice')).toHaveLength(0);
+  });
+
+  it('should return 400 for object or oversized description on update', async () => {
+    const task = Task.create({ title: 'Task' }, 'alice');
+
+    const objectResponse = await api
+      .patch(`/tasks/${task.id}`)
+      .send({ description: { nested: true } });
+    const longResponse = await api
+      .patch(`/tasks/${task.id}`)
+      .send({ description: 'a'.repeat(Task.MAX_DESCRIPTION_LENGTH + 1) });
+
+    expect(objectResponse.status).toBe(400);
+    expect(longResponse.status).toBe(400);
+    expect(Task.findById(task.id, 'alice').description).toBe('');
+  });
+
+  it('should return 400 if title exceeds max length on update', async () => {
+    const task = Task.create({ title: 'Task' }, 'alice');
+
+    const response = await api
+      .patch(`/tasks/${task.id}`)
+      .send({ title: 'a'.repeat(Task.MAX_TITLE_LENGTH + 1) });
+
+    expect(response.status).toBe(400);
+    expect(Task.findById(task.id, 'alice').title).toBe('Task');
+  });
+
+  it('should reject task creation past the task limit', async () => {
+    for (let i = 0; i < Task.MAX_TASKS; i++) {
+      expect(Task.create({ title: `Task ${i}` }, 'alice')).not.toBeNull();
+    }
+    expect(Task.create({ title: 'One too many' }, 'alice')).toBeNull();
+
+    const response = await api
+      .post('/tasks')
+      .send({ title: 'One too many' });
+
+    expect(response.status).toBe(503);
+    expect(Task.findAll('alice')).toHaveLength(Task.MAX_TASKS);
+  });
+
+  it('should not let one owner at the task limit block another owner', async () => {
+    for (let i = 0; i < Task.MAX_TASKS; i++) {
+      Task.create({ title: `Task ${i}` }, 'alice');
+    }
+
+    const response = await bob.post('/tasks').send({ title: 'Bob task' });
+
+    expect(response.status).toBe(201);
+    expect(Task.findAll('bob')).toHaveLength(1);
+  });
+
+  it('should rate limit POST /tasks per user', async () => {
+    const express = require('express');
+    const taskController = require('../src/controllers/taskController');
+    const { authenticate } = require('../src/middleware/auth');
+    const { createTaskRateLimiter } = require('../src/middleware/rateLimiter');
+
+    const limitedApp = express();
+    limitedApp.use(express.json());
+    limitedApp.post('/tasks', authenticate, createTaskRateLimiter({ limit: 2 }), taskController.createTask);
+
+    const post = (key, title) => request(limitedApp)
+      .post('/tasks')
+      .set('Authorization', `Bearer ${key}`)
+      .send({ title });
+
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      statuses.push((await post('alice-test-key', `Task ${i}`)).status);
+    }
+    const bobResponse = await post('bob-test-key', 'Bob task');
+
+    expect(statuses).toEqual([201, 201, 429]);
+    expect(bobResponse.status).toBe(201);
+    expect(Task.findAll('alice')).toHaveLength(2);
+  });
+});

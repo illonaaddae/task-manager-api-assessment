@@ -1,5 +1,6 @@
 const express = require('express');
 const taskController = require('../controllers/taskController');
+const { createTaskRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 
@@ -10,7 +11,7 @@ router.get('/', taskController.getAllTasks);
 router.get('/:id', taskController.getTaskById);
 
 // POST /tasks - Create a new task
-router.post('/', taskController.createTask);
+router.post('/', createTaskRateLimiter(), taskController.createTask);
 
 // PATCH /tasks/:id - Update a task
 router.patch('/:id', taskController.updateTask);
