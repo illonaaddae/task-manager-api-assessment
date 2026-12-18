@@ -10,7 +10,7 @@ const isValidDescription = (description) =>
 const taskController = {
   // GET /tasks - List all tasks
   getAllTasks: (req, res) => {
-    const tasks = Task.findAll();
+    const tasks = Task.findAll(req.user.id);
     logger.logOperation('LIST_TASKS', { count: tasks.length });
     res.json(tasks);
   },
@@ -24,7 +24,7 @@ const taskController = {
       return res.status(400).json({ error: 'Invalid task ID' });
     }
 
-    const task = Task.findById(id);
+    const task = Task.findById(id, req.user.id);
     
     if (!task) {
       logger.warn('Task not found', { taskId: id });
@@ -68,7 +68,7 @@ const taskController = {
       title: title.trim(),
       description: description || '',
       priority
-    });
+    }, req.user.id);
 
     if (!task) {
       logger.warn('Task creation failed - task limit reached', { limit: Task.MAX_TASKS });
@@ -121,7 +121,7 @@ const taskController = {
       return res.status(400).json({ error: 'Completed must be a boolean' });
     }
 
-    const task = Task.update(id, {
+    const task = Task.update(id, req.user.id, {
       title: title ? title.trim() : undefined,
       description,
       completed,
@@ -146,7 +146,7 @@ const taskController = {
       return res.status(400).json({ error: 'Invalid task ID' });
     }
 
-    const deleted = Task.delete(id);
+    const deleted = Task.delete(id, req.user.id);
 
     if (!deleted) {
       logger.warn('Task not found for deletion', { taskId: id });

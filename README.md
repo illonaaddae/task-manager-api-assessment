@@ -36,7 +36,13 @@ npm install
 
 ### Running the API
 
+All `/tasks` endpoints require a bearer token. Configure API keys as
+comma-separated `userId:key` pairs; each user only sees and modifies their own tasks.
+Use a unique, randomly generated key per user.
+
 ```bash
+export API_KEYS="alice:$(openssl rand -hex 32),bob:$(openssl rand -hex 32)"
+
 # Start the server
 npm start
 
@@ -68,6 +74,9 @@ Returns the health status of the API.
 
 ### Tasks
 
+Requests must include `Authorization: Bearer <key>`; missing or invalid keys get `401`,
+and another user's task returns `404`.
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/tasks` | List all tasks |
@@ -82,6 +91,7 @@ Returns the health status of the API.
 
 ```bash
 curl -X POST http://localhost:3000/tasks \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"title": "Learn Node.js", "description": "Complete the tutorial", "priority": "high"}'
 ```
@@ -90,6 +100,7 @@ Response:
 ```json
 {
   "id": 1,
+  "ownerId": "alice",
   "title": "Learn Node.js",
   "description": "Complete the tutorial",
   "completed": false,
@@ -102,19 +113,20 @@ Response:
 #### List All Tasks
 
 ```bash
-curl http://localhost:3000/tasks
+curl -H "Authorization: Bearer $API_KEY" http://localhost:3000/tasks
 ```
 
 #### Get a Single Task
 
 ```bash
-curl http://localhost:3000/tasks/1
+curl -H "Authorization: Bearer $API_KEY" http://localhost:3000/tasks/1
 ```
 
 #### Update a Task
 
 ```bash
 curl -X PATCH http://localhost:3000/tasks/1 \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"completed": true}'
 ```
@@ -122,7 +134,7 @@ curl -X PATCH http://localhost:3000/tasks/1 \
 #### Delete a Task
 
 ```bash
-curl -X DELETE http://localhost:3000/tasks/1
+curl -X DELETE -H "Authorization: Bearer $API_KEY" http://localhost:3000/tasks/1
 ```
 
 ## Project Structure
@@ -139,6 +151,7 @@ task-manager-api/
 │   ├── routes/
 │   │   └── tasks.js
 │   └── middleware/
+│       ├── auth.js
 │       └── errorHandler.js
 ├── tests/
 │   └── tasks.test.js

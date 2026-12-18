@@ -3,27 +3,29 @@ let tasks = [];
 let nextId = 1;
 
 const VALID_PRIORITIES = ['low', 'medium', 'high'];
+// Per owner, so one user filling their store cannot block everyone else
 const MAX_TASKS = 1000;
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 
 const Task = {
-  // Get all tasks
-  findAll: () => {
-    return [...tasks];
+  // Get all tasks owned by a user
+  findAll: (ownerId) => {
+    return tasks.filter(task => task.ownerId === ownerId);
   },
 
-  // Get task by ID
-  findById: (id) => {
-    return tasks.find(task => task.id === id) || null;
+  // Get task by ID, scoped to its owner
+  findById: (id, ownerId) => {
+    return tasks.find(task => task.id === id && task.ownerId === ownerId) || null;
   },
 
-  // Create a new task (returns null when the store is full)
-  create: (data) => {
-    if (tasks.length >= MAX_TASKS) return null;
+  // Create a new task (returns null once this owner holds MAX_TASKS tasks)
+  create: (data, ownerId) => {
+    if (tasks.filter(task => task.ownerId === ownerId).length >= MAX_TASKS) return null;
 
     const task = {
       id: nextId++,
+      ownerId,
       title: data.title,
       description: data.description || '',
       completed: false,
@@ -36,8 +38,8 @@ const Task = {
   },
 
   // Update a task
-  update: (id, data) => {
-    const index = tasks.findIndex(task => task.id === id);
+  update: (id, ownerId, data) => {
+    const index = tasks.findIndex(task => task.id === id && task.ownerId === ownerId);
     if (index === -1) return null;
 
     const task = tasks[index];
@@ -56,8 +58,8 @@ const Task = {
   },
 
   // Delete a task
-  delete: (id) => {
-    const index = tasks.findIndex(task => task.id === id);
+  delete: (id, ownerId) => {
+    const index = tasks.findIndex(task => task.id === id && task.ownerId === ownerId);
     if (index === -1) return false;
     tasks.splice(index, 1);
     return true;
